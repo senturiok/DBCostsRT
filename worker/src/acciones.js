@@ -110,12 +110,14 @@ export function materialPendiente(proyecto, articulos, gastosNuevos, inv, nivel)
     usado[k] = (usado[k] || 0) + (Number(g.inv_cantidad) || 0);
   });
   const k = `${proyecto.tamanoTraila}|${proyecto.tipoTraila}`;
+  // La 8x26 usa lo de la 8x24 mientras no tenga su propio uso capturado (igual que usoEstandar() de la página).
+  const k24 = proyecto.tamanoTraila === "8x26" ? `8x24|${proyecto.tipoTraila}` : null;
   return Object.keys(articulos)
     .filter((id) => !articulos[id].eliminado)
     .flatMap((id) => partesArticulo(id, articulos[id]))
     .filter((p) => !nivel || p.nivelCarga === nivel)
     .map((p) => {
-      const std = Number(p.std[k]) || 0;
+      const std = Number(p.std[k]) || (k24 && Number(p.std[k24])) || 0;
       if (!(std > 0)) return null;
       const pendiente = Math.max(0, r3(std - (usado[`${p.id}|${p.uso}`] || 0)));
       return { id: p.id, uso: p.uso, nombre: p.nombre, categoria: p.categoria, a: articulos[p.id], estandar: std, pendiente, existencia: inv[p.id].existencia, costoProm: inv[p.id].costoProm };

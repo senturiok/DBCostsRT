@@ -33,7 +33,7 @@ export function slugify(s) {
   return normKey(s).replace(/[^A-Z0-9_.~:@+-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 
-const TAMANOS = ["8x12", "8x14", "8x16", "8x18", "8x20", "8x22", "8x24"];
+const TAMANOS = ["8x12", "8x14", "8x16", "8x18", "8x20", "8x22", "8x24", "8x26"];
 
 /**
  * Decide qué hacer con el proyecto (pura, para probarla).
