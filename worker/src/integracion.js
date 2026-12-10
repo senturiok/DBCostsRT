@@ -7,6 +7,8 @@
 // - Si ya existe un proyecto activo sin folio que se llama como el nombre
 //   interno, el de proyecto o la orden en Producción, lo liga.
 // - Si no, lo crea (con " 2", " 3"… si el nombre ya lo usa otro remolque).
+// Con { stock: true, nombre, tipo, tamano } (Portal de Producción, al crear una
+// orden de stock) crea el proyecto con ese nombre, sin folio; si ya existe, lo deja.
 // El folio queda en proyectos_info/<slug>.salesFolio y el cash price (TOTAL PROJECT
 // PRICE de la cotización, USD) en .cashPriceUsd: Houston lo propone como precio de venta.
 
@@ -70,7 +72,9 @@ export async function handleIntegracion(request, env, url, deps) {
     return json({ ok: false, error: "JSON inválido" }, 400);
   }
   const folio = String(body.folio || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{6,20}$/.test(folio)) return json({ ok: false, error: "Folio inválido" }, 400);
+  // Alta de una traila de stock desde Producción: todavía no hay Sales Order.
+  const altaStock = body.stock === true;
+  if (!altaStock && !/^[A-Z0-9]{6,20}$/.test(folio)) return json({ ok: false, error: "Folio inválido" }, 400);
   const tipo = ["CGT", "ICT"].includes(body.tipo) ? body.tipo : "";
   const tamano = TAMANOS.includes(body.tamano) ? body.tamano : "";
 
@@ -87,6 +91,32 @@ export async function handleIntegracion(request, env, url, deps) {
   };
   catalogo.filter((p) => p.es_valido).forEach((p) => add(p.key));
   nuevos.forEach((d) => d.data && d.data.key && add(d.data.key));
+
+  if (altaStock) {
+    const key = normKey(body.nombre);
+    if (!key) return json({ ok: false, error: "Falta el nombre de la traila de stock" }, 400);
+    const slugStock = slugify(key);
+    if (proyectos[key]) {
+      // Ya existe (alguien lo dio de alta a mano): solo se completan tipo y medida si faltan.
+      const prev = infoBySlug[slugStock] || {};
+      if ((tipo && !prev.tipoTraila) || (tamano && !prev.tamanoTraila)) {
+        const info = Object.assign({}, prev, { nombre: prev.nombre || key, tipoTraila: prev.tipoTraila || tipo, tamanoTraila: prev.tamanoTraila || tamano, updatedAt: new Date().toISOString() });
+        await putDoc(env, "proyectos_info", slugStock, info);
+        await logActivity(env, { isMaster: false, nombre: "Portal de Producción" }, "PUT", "proyectos_info", slugStock, info);
+      }
+      return json({ ok: true, accion: "existe", proyecto: key });
+    }
+    const now = new Date().toISOString();
+    const actor = { isMaster: false, nombre: "Portal de Producción" };
+    const proy = { nombre: key, key, creadoEn: now, stock: true };
+    await putDoc(env, "proyectos_nuevos", slugStock, proy);
+    await logActivity(env, actor, "POST", "proyectos_nuevos", slugStock, proy);
+    // Si el nombre lo usó antes un proyecto eliminado, la ficha empieza limpia.
+    const info = { nombre: key, tipoTraila: tipo, tamanoTraila: tamano, updatedAt: now };
+    await putDoc(env, "proyectos_info", slugStock, info);
+    await logActivity(env, actor, "PUT", "proyectos_info", slugStock, info);
+    return json({ ok: true, accion: "creado", proyecto: key });
+  }
 
   const cashPriceIn = Number(body.cashPrice) > 0 ? Math.round(Number(body.cashPrice) * 100) / 100 : null;
   // Venta de una traila de stock: se liga su proyecto existente (HTX…) al Sales Order, sin crear otro.
