@@ -4,7 +4,10 @@
 // servidor con el secreto INTEGRACION_TOKEN.
 //
 // GET /integracion/reorden
-// → { ok, articulos: [{ id, nombre, unidad, existencia, punto, entradas, ultimaEntrada, proveedor, liga }] }
+// → { ok, articulos: [{ id, nombre, unidad, existencia, punto, entradas, ultimaEntrada, proveedor, liga }],
+//      faltantes: [{ proyecto, nivel, orden, desde, articulos: [{ id, nombre, falta, unidad, proveedor }] }] }
+// faltantes = material estándar que se le quedó debiendo a un proyecto por falta de
+// existencia (se carga solo cuando entra; ver material-l4.js).
 import { resumenInventario } from "./acciones.js";
 
 const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
@@ -25,10 +28,22 @@ export function articulosEnReorden(articulos, gastosNuevos, ajustes) {
     .sort((a, b) => a.existencia - a.punto - (b.existencia - b.punto) || a.nombre.localeCompare(b.nombre));
 }
 
+/** Faltantes de material por proyecto, del más antiguo al más nuevo (pura). */
+export function faltantesDeProyectos(faltantes, articulos) {
+  return Object.values(faltantes || {})
+    .filter((f) => f && Array.isArray(f.articulos) && f.articulos.length)
+    .map((f) => ({
+      proyecto: f.proyecto || f.proyecto_key || "", nivel: f.nivel || "", orden: f.orden || "", desde: f.creadoEn || null,
+      articulos: f.articulos.map((x) => ({ id: x.id, nombre: x.nombre || x.id, falta: r3(x.falta), unidad: x.unidad || "pieza", proveedor: ((articulos || {})[x.id] || {}).proveedor || "" })),
+    }))
+    .sort((a, b) => String(a.desde || "").localeCompare(String(b.desde || "")));
+}
+
 export async function handleReorden(env, deps) {
   const state = await deps.buildState(env);
   const articulos = articulosEnReorden(state.inventario_articulos || {}, state.gastos_nuevos || [], state.inventario_ajustes || []);
-  return new Response(JSON.stringify({ ok: true, articulos }), {
+  const faltantes = faltantesDeProyectos(state.inventario_faltantes, state.inventario_articulos);
+  return new Response(JSON.stringify({ ok: true, articulos, faltantes }), {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 }
