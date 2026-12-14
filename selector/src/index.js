@@ -78,6 +78,7 @@ const PAGE = `<!DOCTYPE html>
   tr:last-child td{border-bottom:0;}
   tbody tr:hover td{background:var(--surface-2);}
   .o-name{font-weight:600;}
+  .o-client{color:var(--ink-2); font-weight:400;}
   .o-model{color:var(--ink-2); font-size:12px;}
   .lvl{display:flex; align-items:center; gap:10px;}
   .lvl-steps{display:flex; gap:2px;}
@@ -233,7 +234,9 @@ const PAGE = `<!DOCTYPE html>
       var tr = el("tr", o.completed ? "done" : null);
 
       var c1 = el("td");
-      c1.appendChild(el("div", "o-name", o.name));
+      var nm = el("div", "o-name", o.name);
+      if (o.client) nm.appendChild(el("span", "o-client", " · " + o.client));
+      c1.appendChild(nm);
       if (o.model) c1.appendChild(el("div", "o-model", o.model));
       tr.appendChild(c1);
 
@@ -257,7 +260,7 @@ const PAGE = `<!DOCTYPE html>
 
       var c3 = el("td");
       var bar = el("div", "bar");
-      bar.title = o.name + ": " + o.progressPct + "% de avance";
+      bar.title = o.name + (o.client ? " · " + o.client : "") + ": " + o.progressPct + "% de avance";
       var track = el("div", "bar-track");
       var fill = el("div", "bar-fill");
       fill.style.width = Math.max(0, Math.min(100, o.progressPct)) + "%";

@@ -597,6 +597,9 @@ function allProyectos(){
     map[k].tipoTraila = (info&&info.tipoTraila)||"";
     map[k].tamanoTraila = (info&&info.tamanoTraila)||"";
     if(info && info.nombre) map[k].nombre = info.nombre;
+    // Cliente al que se vendió (p. ej. stock HTX002 → Cristian); solo si es distinto del nombre.
+    var cli = info && typeof info.cliente==="string" ? info.cliente.trim() : "";
+    map[k].cliente = cli && normKey(cli)!==normKey(map[k].nombre) ? cli : "";
   });
   return map;
 }
@@ -2032,6 +2035,9 @@ function catShortCode(codigo){ if(!codigo) return ""; var i = codigo.indexOf("-"
 function catClave(c){ return (c && c.clave) || catShortCode(c && c.codigo); }
 function catLabel(c){ return catClave(c)+" · "+c.nombre; }
 function catNameMap(){ var m={}; allCategorias().forEach(function(c){ m[c.codigo]=catLabel(c); }); return m; }
+/** Nombre para mostrar: "HTX002 · Cliente" cuando el proyecto ya tiene cliente. Nunca se guarda en los datos. */
+function proyEtiqueta(p){ return p ? (p.cliente ? p.nombre+" · "+p.cliente : p.nombre) : ""; }
+function proyectoEtiqueta(key){ var p = key && key!=="SIN_PROYECTO" && key!==INVENTARIO_KEY ? allProyectos()[key] : null; return p ? proyEtiqueta(p) : proyectoNombre(key); }
 function proyectoNombre(key){ if(key==="SIN_PROYECTO"||!key) return "Sin proyecto asignado"; if(key===INVENTARIO_KEY) return "INVENTARIO (almacén)"; var p=allProyectos()[key]; return p?p.nombre:key; }
 function estadoDeProyecto(key){ var slug=slugify(key); var e=STATE.proyectoEstado[slug]; return (e&&e.estado)?e.estado:"activo"; }
 /* Día en que se marcó como terminado. Los que se terminaron antes de guardar
@@ -2217,7 +2223,7 @@ function renderInvConsumoTab(){
           var a = pt.art, x = res[a.id], first = all.filter(function(q){ return q.art.id===pre; })[0];
           return '<option value="'+esc(pt.key)+'"'+(first===pt?' selected':'')+'>'+esc(pt.nombre)+' — hay '+fmtCant(x.existencia)+' '+esc(invUnidad(a, x.existencia))+' · '+esc(catShortCode(pt.categoria)||"sin SG")+'</option>'; }).join("")+'</select></div>'+
         '<div class="field"><label>'+reqLabel("Cantidad")+'</label><input type="number" name="cantidad" step="any" min="0.001" required placeholder="0"></div>'+
-        '<div class="field"><label>'+reqLabel("Proyecto")+'</label><select name="proyecto_key" required><option value="">Selecciona…</option>'+proys.map(function(p){ return '<option value="'+esc(p.key)+'">'+esc(p.nombre)+'</option>'; }).join("")+'</select></div>'+
+        '<div class="field"><label>'+reqLabel("Proyecto")+'</label><select name="proyecto_key" required><option value="">Selecciona…</option>'+proys.map(function(p){ return '<option value="'+esc(p.key)+'">'+esc(proyEtiqueta(p))+'</option>'; }).join("")+'</select></div>'+
         '<div class="field span2"><label>Nota</label><input name="nota" placeholder="Opcional: tarea o dónde se usó"></div>'+
       '</div>'+
       '<p class="hint">Se descuenta de la existencia y se carga al proyecto como costo, en el SG del artículo (o del uso, si el artículo está dividido), a su costo promedio de compra.</p>'+
@@ -2829,7 +2835,7 @@ function renderDashboard(){
   var filterBar = '<div class="card" style="margin-bottom:14px">'+
     '<div class="card-head"><h3 class="card-title">Vista del dashboard</h3><span class="card-note">'+(dashActive?"Filtrada":"Mostrando todo lo histórico")+'</span></div>'+
     '<div class="filters">'+
-      '<select data-dashfilter="proyecto"><option value="">Todos los proyectos</option>'+proyOptions.map(function(p){return '<option value="'+esc(p.key)+'"'+(STATE.dashFilters.proyecto===p.key?' selected':'')+'>'+esc(p.nombre)+'</option>';}).join("")+'</select>'+
+      '<select data-dashfilter="proyecto"><option value="">Todos los proyectos</option>'+proyOptions.map(function(p){return '<option value="'+esc(p.key)+'"'+(STATE.dashFilters.proyecto===p.key?' selected':'')+'>'+esc(proyEtiqueta(p))+'</option>';}).join("")+'</select>'+
       '<select data-dashfilter="estado"><option value="">Activos y terminados</option><option value="activo"'+(STATE.dashFilters.estado==="activo"?' selected':'')+'>Solo activos</option><option value="terminado"'+(STATE.dashFilters.estado==="terminado"?' selected':'')+'>Solo terminados</option></select>'+
       '<select data-dashfilter="categoria"><option value="">Todas las categorías</option>'+allCats.map(function(c){return '<option value="'+esc(c.codigo)+'"'+(STATE.dashFilters.categoria===c.codigo?' selected':'')+'>'+esc(catLabel(c))+'</option>';}).join("")+'</select>'+
       '<select data-dashfilter="formaPago"><option value="">Todas las formas de pago</option><option value="efectivo"'+(STATE.dashFilters.formaPago==="efectivo"?' selected':'')+'>Efectivo</option><option value="credito"'+(STATE.dashFilters.formaPago==="credito"?' selected':'')+'>Crédito</option></select>'+
@@ -2917,7 +2923,7 @@ function renderCompararView(){
     [0,1,2].map(function(i){
       return '<div class="field"><label>Proyecto '+(i+1)+(i===2?' (opcional)':'')+'</label>'+
         '<select data-compareidx="'+i+'"><option value="">Selecciona…</option>'+
-        proyOptions.map(function(p){ return '<option value="'+esc(p.key)+'"'+(slots[i]===p.key?' selected':'')+'>'+esc(p.nombre)+'</option>'; }).join("")+
+        proyOptions.map(function(p){ return '<option value="'+esc(p.key)+'"'+(slots[i]===p.key?' selected':'')+'>'+esc(proyEtiqueta(p))+'</option>'; }).join("")+
         '</select></div>';
     }).join("")+
   '</div>';
@@ -2939,7 +2945,7 @@ function renderCompararView(){
     uniqueSelected.map(function(key){
       var pd = perProj[key];
       return '<div class="card">'+
-        '<div class="card-head"><h3 class="card-title">'+esc(proyectoNombre(key))+'</h3>'+
+        '<div class="card-head"><h3 class="card-title">'+esc(proyectoEtiqueta(key))+'</h3>'+
           '<span class="badge '+(pd.estado==="terminado"?"badge-muted":"badge-good")+'">'+(pd.estado==="terminado"?"Terminado":"Activo")+'</span>'+
         '</div>'+
         '<div class="kpi-value">'+fmtMoneyInt(pd.agg.total)+'</div>'+
@@ -3116,7 +3122,7 @@ function renderTemplateProveedores(gastos){
         '<tbody>'+(rows.length? rows.map(function(r){
           return '<tr>'+
             '<td>'+esc(r.proveedor||"—")+'</td>'+
-            '<td>'+esc(proyectoNombre(r.proyecto_key))+'</td>'+
+            '<td>'+esc(proyectoEtiqueta(r.proyecto_key))+'</td>'+
             '<td>'+fmtDate(r.fecha_factura)+'</td>'+
             '<td>'+esc(r.factura||"—")+'</td>'+
             '<td>'+(r.forma_pago==="credito"?"Crédito":r.forma_pago==="efectivo"?"Efectivo":"—")+'</td>'+
@@ -3160,7 +3166,7 @@ function renderTemplateConsolidado(gastos){
     subtotal += r.importe;
     bodyRows.push('<tr>'+
       '<td>'+esc(r.proveedor||"—")+'</td>'+
-      '<td>'+esc(proyectoNombre(r.proyecto_key))+'</td>'+
+      '<td>'+esc(proyectoEtiqueta(r.proyecto_key))+'</td>'+
       '<td>'+fmtDate(r.fecha_factura)+'</td>'+
       '<td>'+esc(r.factura||"—")+'</td>'+
       '<td class="num">'+fmtMoney(r.importe)+'</td>'+
@@ -3250,7 +3256,7 @@ function renderReportesView(){
     '<div class="card-head"><h3 class="card-title">Filtros del reporte</h3><span class="card-note">'+(reportActive?"Filtrado":"Todo lo histórico")+'</span></div>'+
     '<div class="filters">'+
       '<select data-reporttemplate="1"><option value="completo"'+(STATE.reportTemplate==="completo"?' selected':'')+'>Reporte completo</option><option value="proveedores"'+(STATE.reportTemplate==="proveedores"?' selected':'')+'>Template proveedores</option><option value="sgx"'+(STATE.reportTemplate==="sgx"?' selected':'')+'>Template SGX</option><option value="consolidado"'+(STATE.reportTemplate==="consolidado"?' selected':'')+'>Template Consolidado Proveedores</option></select>'+
-      '<select data-reportfilter="proyecto"><option value="">Todos los proyectos</option>'+proyOptions.map(function(p){return '<option value="'+esc(p.key)+'"'+(f.proyecto===p.key?' selected':'')+'>'+esc(p.nombre)+'</option>';}).join("")+'</select>'+
+      '<select data-reportfilter="proyecto"><option value="">Todos los proyectos</option>'+proyOptions.map(function(p){return '<option value="'+esc(p.key)+'"'+(f.proyecto===p.key?' selected':'')+'>'+esc(proyEtiqueta(p))+'</option>';}).join("")+'</select>'+
       '<select data-reportfilter="proveedor"><option value="">Todos los proveedores</option>'+provOptions.map(function(n){return '<option value="'+esc(n)+'"'+(normKey(f.proveedor)===normKey(n)?' selected':'')+'>'+esc(n)+'</option>';}).join("")+'</select>'+
       '<select data-reportfilter="estado"><option value="">Activos y terminados</option><option value="activo"'+(f.estado==="activo"?' selected':'')+'>Solo activos</option><option value="terminado"'+(f.estado==="terminado"?' selected':'')+'>Solo terminados</option></select>'+
       '<select data-reportfilter="categoria"><option value="">Todas las categorías</option>'+allCats.map(function(c){return '<option value="'+esc(c.codigo)+'"'+(f.categoria===c.codigo?' selected':'')+'>'+esc(catLabel(c))+'</option>';}).join("")+'</select>'+
@@ -3362,7 +3368,7 @@ function renderReportesView(){
           return '<tr>'+
             '<td>'+fmtDate(r.fecha)+'</td>'+
             '<td>'+fmtDate(r.fecha_factura)+'</td>'+
-            '<td>'+esc(proyectoNombre(r.proyecto_key))+'</td>'+
+            '<td>'+esc(proyectoEtiqueta(r.proyecto_key))+'</td>'+
             '<td>'+esc(r.proveedor||"—")+'</td>'+
             '<td class="desc-cell" title="'+esc(r.descripcion)+'">'+esc(r.descripcion||"—")+'</td>'+
             '<td>'+
@@ -3448,7 +3454,7 @@ function renderContabilidadProveedoresTab(){
   var palabras = foldText(f.q||"").split(/\s+/).filter(Boolean);
   function textoCredito(r){
     var info = creditoInfo(r);
-    return foldText([r.proveedor, r.factura, proyectoNombre(r.proyecto_key), r.descripcion, r.categoria, r.capturadoPor,
+    return foldText([r.proveedor, r.factura, proyectoEtiqueta(r.proyecto_key), r.descripcion, r.categoria, r.capturadoPor,
       fmtMoney(r.importe), String(r.importe), creditoEstado(r), info.nota, info.referenciaPago, fmtDate(r.fecha_factura)].join(" "));
   }
   var filtered = creditos.filter(function(r){
@@ -3485,7 +3491,7 @@ function renderContabilidadProveedoresTab(){
       '<input type="text" class="q" placeholder="Buscar en todo: proveedor, factura, proyecto, descripción, importe, nota…" data-contfilter="q" value="'+esc(f.q||"")+'">'+
       '<input type="text" list="provDatalistCont" placeholder="Proveedor" data-contfilter="proveedor" value="'+esc(f.proveedor)+'">'+
       '<datalist id="provDatalistCont">'+provNames.map(function(n){return '<option value="'+esc(n)+'">';}).join("")+'</datalist>'+
-      '<select data-contfilter="proyecto"><option value="">Todos los proyectos</option>'+proyOptions.map(function(p){return '<option value="'+esc(p.key)+'"'+(f.proyecto===p.key?' selected':'')+'>'+esc(p.nombre)+'</option>';}).join("")+'</select>'+
+      '<select data-contfilter="proyecto"><option value="">Todos los proyectos</option>'+proyOptions.map(function(p){return '<option value="'+esc(p.key)+'"'+(f.proyecto===p.key?' selected':'')+'>'+esc(proyEtiqueta(p))+'</option>';}).join("")+'</select>'+
       estadoPagoCheckboxesHTML("cont", f.estados)+
       mesAnioOptionsHTML("contfilter", f.mes, f.anio, creditos, "fecha_factura")+
       '<input type="date" data-contfilter="desde" value="'+esc(f.desde)+'" title="Fecha de factura desde">'+
@@ -3896,7 +3902,7 @@ function renderGastosView(){
     var catEntries = Object.keys(byCat).map(function(c){ return {label: catMap[c]||c, value: byCat[c]}; }).sort(byVal);
     var credito = all.filter(function(r){return r.forma_pago==="credito";}).reduce(function(s,r){return s+r.importe;},0);
     proyectoResumen = '<div class="card" style="margin-bottom:14px">'+
-      '<div class="card-head"><h3 class="card-title">Resumen · '+esc(proyectoNombre(STATE.filters.proyecto))+'</h3><span class="card-note">'+all.length+' registros</span></div>'+
+      '<div class="card-head"><h3 class="card-title">Resumen · '+esc(proyectoEtiqueta(STATE.filters.proyecto))+'</h3><span class="card-note">'+all.length+' registros</span></div>'+
       '<div class="grid" style="grid-template-columns:repeat(2,1fr)">'+
         '<div><div class="kpi-label">Total invertido</div><div class="kpi-value">'+fmtMoneyInt(total)+'</div></div>'+
         '<div><div class="kpi-label">A crédito (por conciliar)</div><div class="kpi-value">'+fmtMoneyInt(credito)+'</div></div>'+
@@ -3924,7 +3930,7 @@ function renderGastosView(){
     return '<tr>'+
       '<td>'+fmtDate(r.fecha)+'</td>'+
       '<td>'+fmtDate(r.fecha_factura)+(r.flag_fecha?' <span class="badge badge-warn">revisar</span>':'')+'</td>'+
-      '<td>'+esc(proyectoNombre(r.proyecto_key))+'</td>'+
+      '<td>'+esc(proyectoEtiqueta(r.proyecto_key))+'</td>'+
       '<td>'+(r.proveedor?esc(r.proveedor):'<span class="badge badge-warn">sin proveedor</span>')+'</td>'+
       '<td class="desc-cell" title="'+esc(r.descripcion)+'">'+esc(r.descripcion||"—")+'</td>'+
       '<td class="num">'+esc(r.factura||"—")+'</td>'+
@@ -3948,7 +3954,7 @@ function renderGastosView(){
   flagBanner +
   '<div class="card">'+
     '<div class="filters">'+
-      '<select data-filter="proyecto"><option value="">Todos los proyectos</option>'+proyOptions.map(function(p){return '<option value="'+esc(p.key)+'"'+(STATE.filters.proyecto===p.key?' selected':'')+'>'+esc(p.nombre)+'</option>';}).join("")+'</select>'+
+      '<select data-filter="proyecto"><option value="">Todos los proyectos</option>'+proyOptions.map(function(p){return '<option value="'+esc(p.key)+'"'+(STATE.filters.proyecto===p.key?' selected':'')+'>'+esc(proyEtiqueta(p))+'</option>';}).join("")+'</select>'+
       '<select data-filter="categoria"><option value="">Todas las categorías</option>'+cats.map(function(c){return '<option value="'+esc(c.codigo)+'"'+(STATE.filters.categoria===c.codigo?' selected':'')+'>'+esc(catLabel(c))+'</option>';}).join("")+'</select>'+
       '<input type="text" list="provDatalist" placeholder="Proveedor" data-filter="proveedor" value="'+esc(STATE.filters.proveedor)+'">'+
       '<select data-filter="formaPago"><option value="">Todas las formas de pago</option><option value="efectivo"'+(STATE.filters.formaPago==="efectivo"?' selected':'')+'>Efectivo</option><option value="credito"'+(STATE.filters.formaPago==="credito"?' selected':'')+'>Crédito</option></select>'+
@@ -4149,12 +4155,12 @@ function renderCatalogosView(){
     var proyQ = STATE.proySearch.trim().toLowerCase();
     var listByEstado = STATE.proyEstadoFilter ? listAll.filter(function(p){ return estadoDeProyecto(p.key)===STATE.proyEstadoFilter; }) : listAll;
     var list = proyQ ? listByEstado.filter(function(p){
-      var hay = (p.nombre+" "+(p.tipoTraila||"")+" "+(p.tamanoTraila||"")+" "+estadoDeProyecto(p.key)).toLowerCase();
+      var hay = (p.nombre+" "+(p.cliente||"")+" "+(p.tipoTraila||"")+" "+(p.tamanoTraila||"")+" "+estadoDeProyecto(p.key)).toLowerCase();
       return hay.indexOf(proyQ)>-1;
     }) : listByEstado;
     body = (!STATE.db ? '<p class="hint" style="color:var(--warn); margin-bottom:10px">Conectando con la base de datos compartida…</p>' : "") +
       (can("manageCatalogos") ? '<button class="btn btn-primary" data-action="new-proyecto" style="margin-bottom:14px">+ Agregar proyecto</button>' : "") +
-      '<div class="filters"><input type="text" class="q" placeholder="Buscar proyecto por nombre, tipo, tamaño o estado…" data-proysearch="1" value="'+esc(STATE.proySearch)+'">'+
+      '<div class="filters"><input type="text" class="q" placeholder="Buscar proyecto por nombre, cliente, tipo, tamaño o estado…" data-proysearch="1" value="'+esc(STATE.proySearch)+'">'+
         '<select data-proyestadofilter="1">'+
           '<option value="activo"'+(STATE.proyEstadoFilter==="activo"?' selected':'')+'>Solo activos</option>'+
           '<option value="terminado"'+(STATE.proyEstadoFilter==="terminado"?' selected':'')+'>Solo terminados</option>'+
@@ -4174,7 +4180,7 @@ function renderCatalogosView(){
         if(p.tamanoTraila) rows += '<div class="prov-contact-row"><span class="lbl">Tamaño</span><span>'+esc(p.tamanoTraila)+'</span></div>';
         return '<div class="prov-card">'+
           '<div class="prov-card-head">'+
-            '<div><div class="prov-name" data-action="view-proyecto-gastos" data-key="'+esc(p.key)+'" style="cursor:pointer" title="Ver gastos de este proyecto">'+esc(p.nombre)+'</div><div class="prov-total">'+fmtMoneyInt(agg.byProyecto[p.key]||0)+' invertido</div></div>'+
+            '<div><div class="prov-name" data-action="view-proyecto-gastos" data-key="'+esc(p.key)+'" style="cursor:pointer" title="Ver gastos de este proyecto">'+esc(p.nombre)+(p.cliente?' <span style="font-weight:400; opacity:.6">· '+esc(p.cliente)+'</span>':'')+'</div><div class="prov-total">'+fmtMoneyInt(agg.byProyecto[p.key]||0)+' invertido</div></div>'+
             '<span class="badge '+(p.origen==="portal"?"badge-accent":"badge-muted")+'">'+(p.origen==="portal"?"Portal":"Excel")+'</span>'+
           '</div>'+
           '<div class="prov-contact">'+rows+'</div>'+
@@ -4802,7 +4808,7 @@ function renderIndirectosView(){
     if(F.reparto==="mensual" && pp.historico) return false;
     if(porPeriodo && (pp.historico || !enPeriodo(pp.ym))) return false;
     if(F.origen && (!pr || pr.origen!==F.origen)) return false;
-    if(q && proyectoNombre(k).toLowerCase().indexOf(q)===-1) return false;
+    if(q && proyectoEtiqueta(k).toLowerCase().indexOf(q)===-1) return false;
     return true;
   });
   var kRegistrado = filasF.reduce(function(s,f){ return s+(f.indirecto||0); },0);
@@ -4832,7 +4838,7 @@ function renderIndirectosView(){
   var filasProy = proyF.sort(function(a,b){ return (ix.porProyecto[b].fecha||"").localeCompare(ix.porProyecto[a].fecha||"") || ix.porProyecto[b].monto-ix.porProyecto[a].monto; }).map(function(k){
     var p = ix.porProyecto[k];
     return '<tr>'+
-      '<td><a href="#" data-action="view-proyecto-gastos" data-key="'+esc(k)+'" style="font-weight:600">'+esc(proyectoNombre(k))+'</a></td>'+
+      '<td><a href="#" data-action="view-proyecto-gastos" data-key="'+esc(k)+'" style="font-weight:600">'+esc(proyectoEtiqueta(k))+'</a></td>'+
       '<td>'+fmtDate(p.fecha)+(p.historico?' <span class="badge badge-steel">Histórico</span>':'')+'</td>'+
       '<td class="num">'+fmtMoney(p.directo)+'</td>'+
       '<td class="num">'+(p.share*100).toFixed(1)+'%</td>'+
@@ -5006,7 +5012,7 @@ function renderHoustonGastosTab(){
     '<div class="filters">'+
       '<select data-usdfilter="proyecto"><option value="">Todos (proyectos y generales)</option><option value="__overhead"'+(f.proyecto==="__overhead"?' selected':'')+'>Solo gastos generales (overhead)</option><option value="__houston"'+(f.proyecto==="__houston"?' selected':'')+'>Solo proyectos Houston</option>'+
         (phOpts.length ? '<optgroup label="Proyectos Houston">'+phOpts.map(function(p){return '<option value="H:'+esc(p.id)+'"'+(f.proyecto==="H:"+p.id?' selected':'')+'>'+esc(p.nombre)+'</option>';}).join("")+'</optgroup>' : '')+
-        '<optgroup label="Remolques">'+proyOpts.map(function(p){return '<option value="'+esc(p.key)+'"'+(f.proyecto===p.key?' selected':'')+'>'+esc(p.nombre)+'</option>';}).join("")+'</optgroup></select>'+
+        '<optgroup label="Remolques">'+proyOpts.map(function(p){return '<option value="'+esc(p.key)+'"'+(f.proyecto===p.key?' selected':'')+'>'+esc(proyEtiqueta(p))+'</option>';}).join("")+'</optgroup></select>'+
       '<select data-usdfilter="categoria"><option value="">Todas las categorías</option>'+cats.map(function(c){return '<option value="'+esc(c.codigo)+'"'+(f.categoria===c.codigo?' selected':'')+'>'+esc(catLabel(c))+(c.eliminado?' (eliminada)':'')+'</option>';}).join("")+'</select>'+
       mesAnioOptionsHTML("usdfilter", f.mes, f.anio, allGastosUsd(), "fecha")+
       '<input type="text" class="q" placeholder="Buscar descripción, factura, proveedor…" data-usdfilter="q" value="'+esc(f.q)+'">'+
