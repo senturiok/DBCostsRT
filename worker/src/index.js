@@ -776,6 +776,7 @@ export default {
       if (segments[0] === "bot") {
         return handleBot(request, env, url, {
           buildState,
+          listDocs,
           base: { gastos: GASTOS_BASE, proyectos: PROYECTOS_CAT, proveedores: PROVEEDORES_CAT, categorias: CATEGORIAS_CAT },
         });
       }

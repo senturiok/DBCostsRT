@@ -3,6 +3,7 @@
 // el Portal de Producción). No usa las sesiones del portal y nunca modifica
 // nada. Los cálculos son los mismos de la página (ver costeo-calc.js).
 import { makeCalc } from "./costeo-calc.js";
+import { nominaBot } from "./nomina-bot.js";
 
 function json(data, status) {
   return new Response(JSON.stringify(data), {
@@ -218,5 +219,10 @@ export async function handleBot(request, env, url, deps) {
   if (![env.BOT_TOKEN, env.DIRECCION_TOKEN].some((t) => t && sameToken(token, t))) return json({ error: "No autorizado" }, 401);
   if (request.method !== "GET") return json({ error: "Solo lectura" }, 405);
   if (url.pathname === "/bot/datos") return json(await datos(env, deps));
+  // Nómina (sueldos): solo con la clave del bot, nunca con la del Tablero de Dirección.
+  if (url.pathname === "/bot/nomina") {
+    if (!(env.BOT_TOKEN && sameToken(token, env.BOT_TOKEN))) return json({ error: "No autorizado" }, 401);
+    return json(await nominaBot(env, url, deps));
+  }
   return json({ error: "not found" }, 404);
 }
