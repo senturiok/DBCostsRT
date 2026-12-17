@@ -16,7 +16,7 @@
  */
 
 import { handleBot } from "./bot.js";
-import { handleIntegracion } from "./integracion.js";
+import { fixPorFechas, handleIntegracion } from "./integracion.js";
 import { handleAcciones } from "./acciones.js";
 import { handleMaterialL4, surtirFaltantes } from "./material-l4.js";
 import { handleL5 } from "./l5.js";
@@ -768,6 +768,14 @@ export default {
         const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
         if (!env.INTEGRACION_TOKEN || !timingSafeEqual(token, env.INTEGRACION_TOKEN)) return errorResponse(401, "No autorizado");
         return handleReorden(env, { buildState });
+      }
+      // Cotizaciones: FIX de Banxico más reciente y el vigente en cada fecha pedida (INTEGRACION_TOKEN).
+      if (segments[0] === "integracion" && segments[1] === "tipo-cambio" && method === "GET") {
+        const auth = request.headers.get("authorization") || "";
+        const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+        if (!env.INTEGRACION_TOKEN || !timingSafeEqual(token, env.INTEGRACION_TOKEN)) return errorResponse(401, "No autorizado");
+        const fechas = (url.searchParams.get("fechas") || "").split(",").filter((f) => /^\d{4}-\d{2}-\d{2}$/.test(f)).slice(0, 200);
+        return jsonResponse(fixPorFechas(await listDocs(env, "tipos_cambio"), fechas));
       }
       if (segments[0] === "integracion") {
         return handleIntegracion(request, env, url, { getDoc, putDoc, listDocs, logActivity, catalogo: PROYECTOS_CAT });

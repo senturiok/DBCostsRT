@@ -208,3 +208,24 @@ export async function handleIntegracion(request, env, url, deps) {
   await logActivity(env, actor, "PUT", "proyectos_info", slug, info);
   return json({ ok: true, accion: plan.accion, proyecto: plan.key });
 }
+
+/**
+ * FIX más reciente y, por cada fecha pedida, el vigente ese día (el último
+ * publicado en esa fecha o antes: fines de semana y festivos usan el anterior).
+ */
+export function fixPorFechas(docs, fechas) {
+  const lista = docs
+    .map((d) => ({ fecha: d.id, fix: Number(d.data && d.data.fix) }))
+    .filter((r) => r.fix > 0)
+    .sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  const porFecha = {};
+  for (const f of fechas) {
+    let hit = null;
+    for (const r of lista) {
+      if (r.fecha > f) break;
+      hit = r;
+    }
+    if (hit) porFecha[f] = hit;
+  }
+  return { ok: true, ultimo: lista.length ? lista[lista.length - 1] : null, porFecha };
+}
