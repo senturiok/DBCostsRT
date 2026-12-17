@@ -83,6 +83,7 @@ export function resumenInventario(articulos, gastosNuevos, ajustes) {
 }
 
 const NIVELES = ["L1", "L2", "L3", "L4", "L5"];
+const USO_RESPALDO = { "8x26": ["8x24"], "8x28": ["8x26", "8x24"] };
 const nivelDe = (n) => (NIVELES.includes(n) ? n : "L4");
 
 /**
@@ -110,14 +111,15 @@ export function materialPendiente(proyecto, articulos, gastosNuevos, inv, nivel)
     usado[k] = (usado[k] || 0) + (Number(g.inv_cantidad) || 0);
   });
   const k = `${proyecto.tamanoTraila}|${proyecto.tipoTraila}`;
-  // La 8x26 usa lo de la 8x24 mientras no tenga su propio uso capturado (igual que usoEstandar() de la página).
-  const k24 = proyecto.tamanoTraila === "8x26" ? `8x24|${proyecto.tipoTraila}` : null;
+  // La 8x26 usa lo de la 8x24, y la 8x28 lo de la 8x26 (o la 8x24), mientras no tengan su propio uso capturado
+  // (igual que usoEstandar() de la página).
+  const respaldo = (USO_RESPALDO[proyecto.tamanoTraila] || []).map((t) => `${t}|${proyecto.tipoTraila}`);
   return Object.keys(articulos)
     .filter((id) => !articulos[id].eliminado)
     .flatMap((id) => partesArticulo(id, articulos[id]))
     .filter((p) => !nivel || p.nivelCarga === nivel)
     .map((p) => {
-      const std = Number(p.std[k]) || (k24 && Number(p.std[k24])) || 0;
+      const std = Number(p.std[k]) || respaldo.map((kr) => Number(p.std[kr])).find((n) => n > 0) || 0;
       if (!(std > 0)) return null;
       const pendiente = Math.max(0, r3(std - (usado[`${p.id}|${p.uso}`] || 0)));
       return { id: p.id, uso: p.uso, nombre: p.nombre, categoria: p.categoria, a: articulos[p.id], estandar: std, pendiente, existencia: inv[p.id].existencia, costoProm: inv[p.id].costoProm };

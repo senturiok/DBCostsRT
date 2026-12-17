@@ -2275,10 +2275,12 @@ function guardarConsumo(gasto){
    (solo lo que le falta por consumir) y se pronostica lo que van a pedir los
    proyectos activos contra la existencia. */
 function usoKey(tam, tipo){ return tam+"|"+tipo; }
-/* La 8x26 usa lo de la 8x24 mientras no tenga su propio uso capturado. Igual que materialPendiente() en worker/src/acciones.js. */
+/* La 8x26 usa lo de la 8x24, y la 8x28 lo de la 8x26 (o la 8x24), mientras no tengan su propio uso capturado.
+   Igual que materialPendiente() en worker/src/acciones.js. */
+var USO_RESPALDO = { "8x26": ["8x24"], "8x28": ["8x26", "8x24"] };
 function usoEstandar(a, tam, tipo){
   var u = a.uso||{}, n = Number(u[usoKey(tam, tipo)]);
-  if(!(n>0) && tam==="8x26") n = Number(u[usoKey("8x24", tipo)]);
+  (USO_RESPALDO[tam]||[]).forEach(function(t){ if(!(n>0)) n = Number(u[usoKey(t, tipo)]); });
   return n>0 ? n : 0;
 }
 /* Un artículo se puede dividir por uso (p. ej. Interior / Exterior): cada uso
@@ -4236,7 +4238,7 @@ function renderCatalogosView(){
   '</div>';
 }
 var TIPOS_TRAILA = ["CGT","ICT"];
-var TAMANOS_TRAILA = ["8x12","8x14","8x16","8x18","8x20","8x22","8x24","8x26"];
+var TAMANOS_TRAILA = ["8x12","8x14","8x16","8x18","8x20","8x22","8x24","8x26","8x28"];
 function openProyectoModal(key){
   var p = { key:"", nombre:"", tipoTraila:"", tamanoTraila:"" };
   var isEdit = !!key;
