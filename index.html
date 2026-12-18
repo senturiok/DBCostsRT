@@ -1561,10 +1561,10 @@ var NOM_FIN_EMPRESA = "AVA MANUFACTURING COMPANY S.A DE C.V";
 function nomDiasEntre(a, b){ return Math.round((new Date(b+"T12:00:00Z") - new Date(a+"T12:00:00Z"))/864e5); }
 function nomFechaMx(iso){ return iso ? iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4) : ""; }
 /** Lo que el portal sabe del empleado a la fecha de baja: antigüedad, días y saldos. */
-function nomFinBase(e, baja){
+function nomFinBase(e, baja, sinCredito){
   var ingreso = e.ingreso || "", antig = ingreso ? nomAntiguedad(ingreso, baja) : 0;
   var desde = antig > 0 ? nomAniversario(ingreso, antig) : ingreso;
-  var s = nomAplicar({ mac:e.mac, vacaciones:e.vacaciones, vacAsignadas:e.vacAsignadas, diasPenalizados:e.diasPenalizados, ultimoAniversario:e.ultimoAniversario }, { retardo:0, vac:0 }, nomCreditoVac(e, baja));
+  var s = nomAplicar({ mac:e.mac, vacaciones:e.vacaciones, vacAsignadas:e.vacAsignadas, diasPenalizados:e.diasPenalizados, ultimoAniversario:e.ultimoAniversario }, { retardo:0, vac:0 }, sinCredito ? { dias:0, ultimo:e.ultimoAniversario||"" } : nomCreditoVac(e, baja));
   var tomadas = 0, pen = 0;
   Object.keys(STATE.nominaSemanas).forEach(function(sid){
     var d = STATE.nominaSemanas[sid], l = d && d.estado==="pagada" && (d.lineas||{})[e.id];
@@ -1598,7 +1598,10 @@ function nomFinEstado(){
 /** Registro del finiquito con lo capturado en el formulario (lo que se guarda y se imprime). */
 function nomFinRegistro(){
   var f = nomFinEstado(), e = nomEmp(f.empId); if(!e || !f.baja) return null;
-  var b = nomFinBase(e, f.baja), v = f.v, num = function(k, def){ return v[k]===undefined || v[k]==="" ? def : Number(v[k])||0; };
+  // Fecha de ingreso corregida en el formulario: el saldo de vacaciones se toma como está en el portal.
+  var corregida = !!f.ingreso && f.ingreso !== e.ingreso;
+  if(corregida) e = Object.assign({}, e, { ingreso:f.ingreso });
+  var b = nomFinBase(e, f.baja, corregida), v = f.v, num = function(k, def){ return v[k]===undefined || v[k]==="" ? def : Number(v[k])||0; };
   var d = { salario:num("salario", b.salario), diasLey:num("diasLey", b.diasLey), diasPeriodo:b.diasPeriodo, diasAnio:b.diasAnio, saldo:num("saldo", b.saldo),
     penDias:num("penDias", b.penDias), aguinaldo: v.aguinaldo===undefined || v.aguinaldo==="" ? null : Number(v.aguinaldo)||0,
     salPendDias:num("salPendDias", 0), otros:num("otros", 0) };
@@ -1662,7 +1665,7 @@ function renderNomFiniquitos(){
   var form = !canEdit ? '' : '<div class="card no-print"><h3 class="card-title" style="margin-bottom:10px">Nuevo finiquito (renuncia voluntaria)</h3><div id="nomFinForm"><div class="form-grid">'+
       '<div class="field"><label>Empleado</label><select data-nomfinsel="empId"><option value="">Selecciona…</option>'+emps.map(function(e){ return '<option value="'+esc(e.id)+'"'+(e.id===f.empId?' selected':'')+'>'+esc(e.nombre)+(e.activo?'':' (baja)')+'</option>'; }).join("")+'</select></div>'+
       '<div class="field"><label>Fecha de baja</label><input type="date" data-nomfinsel="baja" value="'+esc(f.baja)+'"></div>'+
-      (r ? '<div class="field"><label>Fecha de ingreso</label><input type="text" value="'+esc(nomFechaMx(b.ingreso)||"Sin fecha: captúrala en Empleados")+'" disabled></div>'+
+      (r ? '<div class="field"><label>Fecha de ingreso</label><input type="date" data-nomfinsel="ingreso" value="'+esc(b.ingreso)+'"><div class="hint">Viene de Empleados. Si la cambias aquí, vale solo para este finiquito: su ficha no cambia.</div></div>'+
         campo("salario", "Salario diario", b.salario)+
         campo("diasLey", "Días de vacaciones del año en curso (ley)", b.diasLey, "1")+
         campo("saldo", "Saldo de vacaciones (días)", b.saldo, "0.5", "Positivo: se le pagan. Negativo: los debe y se descuentan.")+
@@ -1688,7 +1691,7 @@ function renderNomFiniquitos(){
 /** Un cambio en el formulario: empleado o fecha recalculan todo; lo demás solo la hoja. */
 function nomFinCambio(t){
   var f = nomFinEstado(), ds = t.dataset;
-  if(ds.nomfinsel){ f[ds.nomfinsel] = t.value; f.v = {}; f.darBaja = true; renderContent(); return; }
+  if(ds.nomfinsel){ f[ds.nomfinsel] = t.value; if(ds.nomfinsel==="empId") f.ingreso = ""; f.v = {}; f.darBaja = true; renderContent(); return; }
   if(ds.nomfin==="darBaja"){ f.darBaja = !!t.checked; return; }
   f.v[ds.nomfin] = t.value;
   var r = nomFinRegistro(), area = document.getElementById("reportPrintArea"), info = document.getElementById("nomFinInfo");
@@ -1698,7 +1701,7 @@ function nomFinCambio(t){
 function nomFinConfirmar(btn){
   var f = nomFinEstado(), r = nomFinRegistro(), raw = STATE.nominaEmpleados[f.empId];
   if(!r || !raw){ toast("Selecciona al empleado.","err"); return; }
-  if(!r.ingreso){ toast("El empleado no tiene fecha de ingreso: captúrala en Empleados.","err"); return; }
+  if(!r.ingreso){ toast("Falta la fecha de ingreso.","err"); return; }
   if(r.baja < r.ingreso){ toast("La fecha de baja es anterior a la de ingreso.","err"); return; }
   if(!(r.salario > 0)){ toast("Falta el salario diario.","err"); return; }
   var id = r.empId+"__"+r.baja;
