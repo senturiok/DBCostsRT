@@ -1550,7 +1550,8 @@ function renderNomBalance(){
 /* ---- Finiquitos ----
    Finiquito por renuncia voluntaria conforme a la LFT: vacaciones proporcionales
    del año de servicio en curso (art. 76 y 79), 25% de prima vacacional (art. 80)
-   y aguinaldo proporcional de 15 días por año (art. 87). Sin indemnización. La
+   y aguinaldo proporcional de 15 días por año (art. 87). El salario diario del
+   finiquito es el sueldo de la semana (P.U. × 5 días trabajados) entre 7. Sin indemnización. La
    prima de antigüedad (art. 162) solo aplica con 15 años o más: se captura en
    "Otro concepto". El saldo de vacaciones del empleado entra al cálculo: si es
    positivo se le pagan los días pendientes; si es negativo (vacaciones tomadas de
@@ -1573,7 +1574,7 @@ function nomFinBase(e, baja, sinCredito){
   });
   var anio = +baja.slice(0,4), diasAnio = ingreso && ingreso > anio+"-01-01" ? nomDiasEntre(ingreso, baja) : nomDiasEntre((anio-1)+"-12-31", baja);
   var saldo = r2(s.vacaciones), deuda = Math.max(0, -saldo);
-  return { ingreso:ingreso, antig:antig, salario:e.pu, diasTrab: ingreso ? Math.max(0, nomDiasEntre(ingreso, baja)) : 0, diasAnio:Math.max(0, diasAnio),
+  return { ingreso:ingreso, antig:antig, salario:r2(e.pu*5/7), pu:e.pu, diasTrab: ingreso ? Math.max(0, nomDiasEntre(ingreso, baja)) : 0, diasAnio:Math.max(0, diasAnio),
     diasLey:nomDiasLey(antig+1), diasPeriodo: desde ? Math.max(0, nomDiasEntre(desde, baja)) : 0, saldo:saldo, penDias:Math.min(deuda, pen),
     tomadas:tomadas, pen:pen, mac:s.mac, diasPenalizados:s.diasPenalizados, ultimoAniversario:s.ultimoAniversario };
 }
@@ -1666,7 +1667,7 @@ function renderNomFiniquitos(){
       '<div class="field"><label>Empleado</label><select data-nomfinsel="empId"><option value="">Selecciona…</option>'+emps.map(function(e){ return '<option value="'+esc(e.id)+'"'+(e.id===f.empId?' selected':'')+'>'+esc(e.nombre)+(e.activo?'':' (baja)')+'</option>'; }).join("")+'</select></div>'+
       '<div class="field"><label>Fecha de baja</label><input type="date" data-nomfinsel="baja" value="'+esc(f.baja)+'"></div>'+
       (r ? '<div class="field"><label>Fecha de ingreso</label><input type="date" data-nomfinsel="ingreso" value="'+esc(b.ingreso)+'"><div class="hint">Viene de Empleados. Si la cambias aquí, vale solo para este finiquito: su ficha no cambia.</div></div>'+
-        campo("salario", "Salario diario", b.salario)+
+        campo("salario", "Salario diario", b.salario, "0.01", "Su pago por día trabajado ("+fmtMoney(b.pu)+") × 5 días de la semana ÷ 7 = "+fmtMoney(b.salario)+".")+
         campo("diasLey", "Días de vacaciones del año en curso (ley)", b.diasLey, "1")+
         campo("saldo", "Saldo de vacaciones (días)", b.saldo, "0.5", "Positivo: se le pagan. Negativo: los debe y se descuentan.")+
         campo("penDias", "De los días que debe, penalizados por retardos", b.penDias, "1", "El resto sale como vacaciones pagadas.")+
