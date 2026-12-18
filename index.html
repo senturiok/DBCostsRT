@@ -260,10 +260,23 @@
   .nom-rt tr.nom-desc td:last-child{background:none !important; color:#000;}
   .nom-rt tr.nom-total td{font-weight:700; padding-top:12px;}
 
+  /* ---------- Nómina: finiquito (formato AVA) ---------- */
+  .fin-doc{background:#fff; color:#000; max-width:760px; margin:0 auto 18px; padding:22px 26px; border:1px solid var(--line); border-radius:8px; font-family:Arial, Helvetica, sans-serif; font-size:14px;}
+  .fin-t{width:100%; border-collapse:collapse; min-width:0 !important;}
+  .fin-t td{font-family:Arial, Helvetica, sans-serif !important; padding:3px 5px; border:none !important; background:none !important; color:#000; font-size:14px; text-transform:none; letter-spacing:0;}
+  .fin-g td{border:1px solid #e3e3e3 !important;}
+  .fin-t td.num{text-align:right;}
+  .fin-h{background:#d9d9d9; text-align:center; font-weight:700; font-size:20px; padding:4px 0; margin-top:14px; border-bottom:2px solid #000; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .fin-tot td{font-weight:700;}
+  .fin-firma{border-top:2px solid #000; text-align:center; font-weight:700; padding-top:4px; font-size:14px;}
+
   @page{ size:letter; margin:10mm 9mm; }
   @media print{
     .nom-recibo{border:none !important; border-radius:0 !important; max-width:none !important; margin:0 !important; padding:4mm 6mm !important; break-after:page; page-break-after:always;}
     .nom-recibo:last-child{break-after:auto; page-break-after:auto;}
+    .fin-doc{border:none !important; border-radius:0 !important; max-width:none !important; margin:0 !important; padding:4mm 8mm !important;}
+    .fin-t td{font-size:13px !important; padding:3px 5px !important; background:none;}
+    .fin-g td{border:1px solid #e3e3e3 !important;}
     .nom-rt td, .nom-rt th{font-size:11.5px !important; padding:2px 4px !important; border:none !important; background:none;}
     .sidebar, .topbar, .filters, .pagination, #toastRoot, #modalRoot, [data-action], .col-comp, .no-print{display:none !important;}
     html, body, .content{padding:0 !important; margin:0 !important; background:#fff !important;}
@@ -456,7 +469,7 @@ var STATE = {
   contFilters:{ q:"", proveedor:"", proyecto:"", estados:[], desde:"", hasta:"", mes:"", anio:"" },
   propViernes:"",
   inventarioArticulos:{}, inventarioAjustes:[], invTab:"existencias", invPreset:"", regInvPreset:"",
-  nominaEmpleados:{}, nominaSemanas:{}, nominaCargas:{}, nomHoras:{}, nomCargaEdit:{}, nomCargaSem:"", nomProd:null, nomTab:"semana", nomLunes:"", nomVista:"captura", nomBajas:false,
+  nominaEmpleados:{}, nominaSemanas:{}, nominaCargas:{}, nominaFiniquitos:{}, nomFin:null, nomHoras:{}, nomCargaEdit:{}, nomCargaSem:"", nomProd:null, nomTab:"semana", nomLunes:"", nomVista:"captura", nomBajas:false,
   invFilters:{ q:"", estado:"", movArticulo:"", movTipo:"" },
   indFilters:{ q:"", reparto:"", origen:"", mes:"", anio:"" },
   provSearch:"",
@@ -739,6 +752,7 @@ function applyStateSnapshot(state){
   STATE.nominaEmpleados = state.nomina_empleados || {};
   STATE.nominaSemanas = state.nomina_semanas || {};
   STATE.nominaCargas = state.nomina_cargas || {};
+  STATE.nominaFiniquitos = state.nomina_finiquitos || {};
   _tcCache = null;
   renderGateUserOptions();
   if(STATE.loaded) rerenderView();
@@ -1055,10 +1069,10 @@ function nomMinutosMes(empId, mes){
 }
 
 /* ---- vista ---- */
-var NOM_TABS = [["semana","Nómina semanal"],["empleados","Empleados"],["balance","Retardos y vacaciones"],["carga","Carga a proyectos"]];
+var NOM_TABS = [["semana","Nómina semanal"],["empleados","Empleados"],["balance","Retardos y vacaciones"],["finiquitos","Finiquitos"],["carga","Carga a proyectos"]];
 function renderNominaView(){
   var t = STATE.nomTab||"semana";
-  var body = t==="empleados" ? renderNomEmpleados() : t==="balance" ? renderNomBalance() : t==="carga" ? renderNomCarga() : renderNomSemana();
+  var body = t==="empleados" ? renderNomEmpleados() : t==="balance" ? renderNomBalance() : t==="finiquitos" ? renderNomFiniquitos() : t==="carga" ? renderNomCarga() : renderNomSemana();
   return '<div class="tabs no-print">'+NOM_TABS.map(function(x){ return '<button class="tab" data-action="nom-tab" data-tab="'+x[0]+'" aria-selected="'+(t===x[0])+'">'+x[1]+'</button>'; }).join("")+'</div>'+
     '<div style="margin-top:14px">'+body+'</div>';
 }
@@ -1531,6 +1545,192 @@ function renderNomBalance(){
   return '<div class="card"><div class="table-wrap"><table><thead><tr><th>Empleado</th><th class="num">Minutos en '+NOM_MESES[+mes.slice(5)-1]+'</th><th class="num">MAC</th><th class="num">MR</th><th>Hacia el siguiente día</th><th class="num">Días penalizados</th><th class="num">Vacaciones</th></tr></thead>'+
     '<tbody>'+(rows||'<tr><td colspan="7" class="empty">Sin empleados.</td></tr>')+'</tbody></table></div>'+
     '<p class="hint" style="margin-top:10px">MAC = minutos de retardo acumulados; MR = los que faltan para '+NOM_BLOQUE+'. Al llegar a '+NOM_BLOQUE+' se descuenta un día de vacaciones y el contador vuelve a empezar con lo que sobra. Los saldos se actualizan al marcar cada semana como pagada; para ajustarlos a mano, edita al empleado.</p></div>';
+}
+
+/* ---- Finiquitos ----
+   Finiquito por renuncia voluntaria conforme a la LFT: vacaciones proporcionales
+   del año de servicio en curso (art. 76 y 79), 25% de prima vacacional (art. 80)
+   y aguinaldo proporcional de 15 días por año (art. 87). Sin indemnización. La
+   prima de antigüedad (art. 162) solo aplica con 15 años o más: se captura en
+   "Otro concepto". El saldo de vacaciones del empleado entra al cálculo: si es
+   positivo se le pagan los días pendientes; si es negativo (vacaciones tomadas de
+   más o días penalizados por retardos) se le descuentan. Al confirmar se guarda
+   en nomina_finiquitos/<empleado>__<baja> con la foto de sus saldos, y sus
+   contadores (retardos, días penalizados, vacaciones) vuelven a cero. */
+var NOM_FIN_EMPRESA = "AVA MANUFACTURING COMPANY S.A DE C.V";
+function nomDiasEntre(a, b){ return Math.round((new Date(b+"T12:00:00Z") - new Date(a+"T12:00:00Z"))/864e5); }
+function nomFechaMx(iso){ return iso ? iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4) : ""; }
+/** Lo que el portal sabe del empleado a la fecha de baja: antigüedad, días y saldos. */
+function nomFinBase(e, baja){
+  var ingreso = e.ingreso || "", antig = ingreso ? nomAntiguedad(ingreso, baja) : 0;
+  var desde = antig > 0 ? nomAniversario(ingreso, antig) : ingreso;
+  var s = nomAplicar({ mac:e.mac, vacaciones:e.vacaciones, vacAsignadas:e.vacAsignadas, diasPenalizados:e.diasPenalizados, ultimoAniversario:e.ultimoAniversario }, { retardo:0, vac:0 }, nomCreditoVac(e, baja));
+  var tomadas = 0, pen = 0;
+  Object.keys(STATE.nominaSemanas).forEach(function(sid){
+    var d = STATE.nominaSemanas[sid], l = d && d.estado==="pagada" && (d.lineas||{})[e.id];
+    if(!l || (d.hasta||"") < desde) return;
+    tomadas += (l.calc||{}).vac||0; pen += (l.despues||{}).penSemana||0;
+  });
+  var anio = +baja.slice(0,4), diasAnio = ingreso && ingreso > anio+"-01-01" ? nomDiasEntre(ingreso, baja) : nomDiasEntre((anio-1)+"-12-31", baja);
+  var saldo = r2(s.vacaciones), deuda = Math.max(0, -saldo);
+  return { ingreso:ingreso, antig:antig, salario:e.pu, diasTrab: ingreso ? Math.max(0, nomDiasEntre(ingreso, baja)) : 0, diasAnio:Math.max(0, diasAnio),
+    diasLey:nomDiasLey(antig+1), diasPeriodo: desde ? Math.max(0, nomDiasEntre(desde, baja)) : 0, saldo:saldo, penDias:Math.min(deuda, pen),
+    tomadas:tomadas, pen:pen, mac:s.mac, diasPenalizados:s.diasPenalizados, ultimoAniversario:s.ultimoAniversario };
+}
+/** Cálculo del finiquito (pura). aguinaldo null = el proporcional de ley. El total se redondea al final. */
+function nomFinCalc(d){
+  var sd = Number(d.salario)||0, saldo = Number(d.saldo)||0;
+  var vacPropDias = (Number(d.diasLey)||0) * (Number(d.diasPeriodo)||0) / 365;
+  var vacProp = vacPropDias * sd, pendDias = Math.max(0, saldo), pend = pendDias * sd;
+  var prima = (vacProp + pend) * 0.25;
+  var aguinaldoLey = 15 * (Number(d.diasAnio)||0) / 365 * sd;
+  var aguinaldo = d.aguinaldo===null || d.aguinaldo===undefined || d.aguinaldo==="" ? aguinaldoLey : Number(d.aguinaldo)||0;
+  var deuda = Math.max(0, -saldo), penD = Math.min(deuda, Math.max(0, Number(d.penDias)||0)), vacD = r2(deuda - penD);
+  var salPend = (Number(d.salPendDias)||0) * sd, otros = Number(d.otros)||0;
+  var total = vacProp + prima + aguinaldo + pend + salPend + otros - vacD*sd - penD*sd;
+  return { vacPropDias:Math.round(vacPropDias*10000)/10000, vacProp:r2(vacProp), pendDias:pendDias, pend:r2(pend), prima:r2(prima), aguinaldoLey:r2(aguinaldoLey), aguinaldo:r2(aguinaldo),
+    vacDeudaDias:vacD, descVac:r2(vacD*sd), penDeudaDias:penD, descPen:r2(penD*sd), salPend:r2(salPend), otros:r2(otros), total:r2(total) };
+}
+function nomFinEstado(){
+  var f = STATE.nomFin = STATE.nomFin || { empId:"", baja:todayISO(), v:{}, darBaja:true, ver:"" };
+  return f;
+}
+/** Registro del finiquito con lo capturado en el formulario (lo que se guarda y se imprime). */
+function nomFinRegistro(){
+  var f = nomFinEstado(), e = nomEmp(f.empId); if(!e || !f.baja) return null;
+  var b = nomFinBase(e, f.baja), v = f.v, num = function(k, def){ return v[k]===undefined || v[k]==="" ? def : Number(v[k])||0; };
+  var d = { salario:num("salario", b.salario), diasLey:num("diasLey", b.diasLey), diasPeriodo:b.diasPeriodo, diasAnio:b.diasAnio, saldo:num("saldo", b.saldo),
+    penDias:num("penDias", b.penDias), aguinaldo: v.aguinaldo===undefined || v.aguinaldo==="" ? null : Number(v.aguinaldo)||0,
+    salPendDias:num("salPendDias", 0), otros:num("otros", 0) };
+  return Object.assign({ empId:e.id, nombre:e.nombre, ingreso:b.ingreso, baja:f.baja, antig:b.antig, diasTrab:b.diasTrab, otrosConcepto:String(v.otrosConcepto||"").trim(), notas:String(v.notas||"").trim() }, d, { calc:nomFinCalc(d), base:b });
+}
+/** Hoja del finiquito para firma (mismo formato que la de AVA). */
+function nomFinDocHTML(r){
+  var c = r.calc, m = function(n){ return n ? '$ '+fmtMoney(n).replace("$","").replace("-","") : '$ -'; };
+  var tr = function(a, b2, c3, d4, extra){ return '<tr'+(extra||'')+'><td>'+a+'</td><td class="num">'+(b2===undefined?'':b2)+'</td><td class="num">'+(c3===undefined?'':c3)+'</td><td class="num">'+(d4===undefined?'':d4)+'</td></tr>'; };
+  var vacio = '<tr class="fin-sp"><td colspan="4">&nbsp;</td></tr>';
+  var resta = function(n){ return '<span style="color:#d00000">-$ '+fmtMoney(n).replace("$","")+'</span>'; };
+  return '<div class="fin-doc">'+
+    '<table class="fin-t"><tbody><tr><td style="width:40%"><img src="'+location.origin+'/img/ava-logo.png" alt="AVA Manufacturing" style="height:74px"></td><td style="text-align:right; font-weight:700; vertical-align:middle">'+esc(NOM_FIN_EMPRESA)+'</td></tr></tbody></table>'+
+    '<div class="fin-h">FINIQUITO</div>'+
+    '<table class="fin-t fin-g"><colgroup><col style="width:42%"><col style="width:13%"><col style="width:16%"><col style="width:29%"></colgroup><tbody>'+vacio+
+      '<tr><td>NOMBRE DEL TRABAJADOR</td><td colspan="3"><strong>'+esc(String(r.nombre||"").toUpperCase())+'</strong></td></tr>'+vacio+
+      tr("FECHA INGRESO", "", nomFechaMx(r.ingreso))+
+      tr("FECHA BAJA", "", nomFechaMx(r.baja))+vacio+
+      tr("SALARIO DIARIO", "", m(r.salario))+vacio+
+      tr("DIAS TRABAJADOS", "", r.diasTrab)+
+      tr("DIAS TRABAJADOS "+String(r.baja||"").slice(0,4), "=", r.diasAnio)+vacio+
+      tr("VACACIONES "+((r.antig||0)+1)+" AÑO", r.diasLey, c.vacPropDias.toFixed(4), m(c.vacProp))+
+      (c.pendDias > 0 ? tr("VACACIONES PENDIENTES DE AÑOS ANTERIORES", fmtCant(c.pendDias), "", m(c.pend)) : "")+
+      tr("25%PRIMA VACACIONAL", "", "", m(c.prima))+
+      tr("AGUINALDO", "", "", m(c.aguinaldo))+
+      (c.salPend ? tr("DIAS DE SALARIO PENDIENTES", fmtCant(r.salPendDias), "", m(c.salPend)) : "")+
+      (c.otros ? tr(esc((r.otrosConcepto||"OTROS").toUpperCase()), "", "", c.otros < 0 ? resta(-c.otros) : m(c.otros)) : "")+
+      tr("DIAS DE VACACIONES PAGADOS", c.vacDeudaDias ? fmtCant(c.vacDeudaDias) : "", "", c.descVac ? resta(c.descVac) : "$ -")+
+      (c.penDeudaDias ? tr("DIAS PENALIZADOS POR RETARDOS", fmtCant(c.penDeudaDias), "", resta(c.descPen)) : "")+vacio+
+      '<tr class="fin-tot"><td style="text-align:right; padding-right:14px">TOTAL FINIQUITO</td><td></td><td></td><td class="num">'+(c.total < 0 ? resta(-c.total) : m(c.total))+'</td></tr>'+vacio+vacio+
+      '<tr class="fin-tot"><td style="text-align:right; padding-right:14px">'+(c.total < 0 ? 'SALDO A FAVOR DE LA EMPRESA' : 'TOTAL')+'</td><td></td><td></td><td class="num">'+m(Math.abs(c.total))+'</td></tr>'+vacio+vacio+vacio+
+    '</tbody></table>'+
+    '<div class="fin-firma">NOMBRE Y FIRMA DEL TRABAJADOR</div>'+
+    '<div style="height:70px"></div>'+
+  '</div>';
+}
+function nomFinLista(){
+  return Object.keys(STATE.nominaFiniquitos||{}).map(function(id){ return Object.assign({ id:id }, STATE.nominaFiniquitos[id]); })
+    .filter(function(x){ return x && x.baja; }).sort(function(a,b){ return (b.at||b.baja).localeCompare(a.at||a.baja); });
+}
+function nomFinResumenHTML(r){
+  var b = r.base, c = r.calc, li = [];
+  li.push("Antigüedad: <strong>"+b.antig+" año(s)</strong> · le tocan "+b.diasLey+" días de vacaciones por el año en curso; lleva "+b.diasPeriodo+" días de ese año.");
+  li.push("En el portal: saldo de vacaciones <strong>"+fmtCant(b.saldo)+"</strong> · vacaciones tomadas este año de servicio: "+b.tomadas+" · días penalizados por retardos este año de servicio: "+b.pen+" · minutos de retardo acumulados: "+b.mac+".");
+  li.push("Aguinaldo proporcional por ley (15 días × "+r.diasAnio+" / 365): <strong>"+fmtMoney(c.aguinaldoLey)+"</strong>. Si ya se le pagó el aguinaldo de este año, pon 0 en la casilla.");
+  if(Number(r.saldo) < 0) li.push('<span style="color:var(--critical)">Debe '+fmtCant(-r.saldo)+' día(s): se descuentan '+fmtMoney(c.descVac + c.descPen)+' del finiquito.</span>');
+  if(b.antig >= 15) li.push('<span style="color:var(--warn)">Tiene 15 años o más: por ley le toca prima de antigüedad (12 días por año, con tope de 2 salarios mínimos por día). Captúrala en "Otro concepto".</span>');
+  if(c.total < 0) li.push('<strong style="color:var(--critical)">El finiquito sale negativo: el empleado queda a deber '+fmtMoney(-c.total)+'.</strong>');
+  return '<ul class="hint" style="margin:8px 0 0; padding-left:18px">'+li.map(function(x){ return '<li>'+x+'</li>'; }).join("")+'</ul>';
+}
+function renderNomFiniquitos(){
+  var f = nomFinEstado(), canEdit = can("editNomina"), lista = nomFinLista();
+  if(f.ver){
+    var g = STATE.nominaFiniquitos[f.ver];
+    if(g) return '<div class="card no-print" style="margin-bottom:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap"><button class="btn" data-action="nom-fin-ver" data-id="">← Volver</button><button class="btn btn-primary" data-action="print-report">Imprimir / Guardar PDF</button>'+
+        '<span class="hint">Confirmado el '+esc(nomFechaMx((g.at||"").slice(0,10)))+' por '+esc(g.por||"—")+(g.notas ? ' · '+esc(g.notas) : '')+'</span></div><div id="reportPrintArea">'+nomFinDocHTML(g)+'</div>';
+    f.ver = "";
+  }
+  var emps = nomEmpleados(true), r = nomFinRegistro(), b = r && r.base, v = f.v;
+  var campo = function(k, label, def, step, hint){ return '<div class="field"><label>'+label+'</label><input type="number" step="'+(step||"0.01")+'" data-nomfin="'+k+'" value="'+esc(v[k]!==undefined ? v[k] : def)+'">'+(hint?'<div class="hint">'+hint+'</div>':'')+'</div>'; };
+  var form = !canEdit ? '' : '<div class="card no-print"><h3 class="card-title" style="margin-bottom:10px">Nuevo finiquito (renuncia voluntaria)</h3><div id="nomFinForm"><div class="form-grid">'+
+      '<div class="field"><label>Empleado</label><select data-nomfinsel="empId"><option value="">Selecciona…</option>'+emps.map(function(e){ return '<option value="'+esc(e.id)+'"'+(e.id===f.empId?' selected':'')+'>'+esc(e.nombre)+(e.activo?'':' (baja)')+'</option>'; }).join("")+'</select></div>'+
+      '<div class="field"><label>Fecha de baja</label><input type="date" data-nomfinsel="baja" value="'+esc(f.baja)+'"></div>'+
+      (r ? '<div class="field"><label>Fecha de ingreso</label><input type="text" value="'+esc(nomFechaMx(b.ingreso)||"Sin fecha: captúrala en Empleados")+'" disabled></div>'+
+        campo("salario", "Salario diario", b.salario)+
+        campo("diasLey", "Días de vacaciones del año en curso (ley)", b.diasLey, "1")+
+        campo("saldo", "Saldo de vacaciones (días)", b.saldo, "0.5", "Positivo: se le pagan. Negativo: los debe y se descuentan.")+
+        campo("penDias", "De los días que debe, penalizados por retardos", b.penDias, "1", "El resto sale como vacaciones pagadas.")+
+        campo("aguinaldo", "Aguinaldo ($)", r.calc.aguinaldoLey, "0.01", "Por ley le toca el proporcional; pon 0 si ya se le pagó.")+
+        campo("salPendDias", "Días de salario pendientes de pago", 0, "0.5")+
+        '<div class="field"><label>Otro concepto (opcional)</label><input type="text" data-nomfin="otrosConcepto" value="'+esc(v.otrosConcepto||"")+'" placeholder="Ej. prima de antigüedad, préstamo"></div>'+
+        campo("otros", "Importe del otro concepto (negativo = descuento)", 0)+
+        '<div class="field span2"><label>Notas internas (no salen en la hoja)</label><input type="text" data-nomfin="notas" value="'+esc(v.notas||"")+'"></div>'+
+        '<div class="span2"><label class="hint" style="display:flex; gap:8px; align-items:flex-start; text-transform:none; letter-spacing:0"><input type="checkbox" style="width:auto; margin-top:2px" data-nomfin="darBaja"'+(f.darBaja?' checked':'')+'><span>Dar de baja al empleado (ya no sale en la nómina). Si sigue trabajando, desmárcalo: su antigüedad y sus vacaciones empiezan a contar de nuevo desde el día siguiente a la baja.</span></label></div>'
+        : '')+
+    '</div>'+(r ? '<div id="nomFinInfo">'+nomFinResumenHTML(r)+'</div><div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap"><button class="btn btn-primary" data-action="nom-fin-confirmar">Confirmar finiquito</button><button class="btn" data-action="print-report">Imprimir borrador</button></div>'+
+      '<p class="hint" style="margin-top:8px">Al confirmar se guarda el finiquito y los contadores del empleado (minutos de retardo, días penalizados y vacaciones) vuelven a cero.</p>' : '')+'</div></div>';
+  var prev = r ? '<div id="reportPrintArea" style="margin-top:14px">'+nomFinDocHTML(r)+'</div>' : '';
+  var rows = lista.map(function(x){
+    return '<tr><td>'+esc(nomFechaMx(x.baja))+'</td><td><strong>'+esc(x.nombre||x.empId)+'</strong><div class="card-note">'+esc(x.empId||"")+'</div></td><td class="num"'+((x.calc||{}).total<0?' style="color:var(--critical)"':'')+'>'+fmtMoney((x.calc||{}).total)+'</td><td>'+esc(x.por||"")+'</td>'+
+      '<td style="white-space:nowrap"><button class="btn" data-action="nom-fin-ver" data-id="'+esc(x.id)+'">Ver / imprimir</button>'+(isMasterUser() ? ' <button class="btn" data-action="nom-fin-cancelar" data-id="'+esc(x.id)+'">Cancelar</button>' : '')+'</td></tr>';
+  }).join("");
+  var hist = '<div class="card no-print" style="margin-top:14px"><h3 class="card-title" style="margin-bottom:8px">Finiquitos confirmados</h3><div class="table-wrap"><table><thead><tr><th>Baja</th><th>Empleado</th><th class="num">Total</th><th>Confirmó</th><th></th></tr></thead><tbody>'+
+    (rows||'<tr><td colspan="5" class="empty">Todavía no hay finiquitos.</td></tr>')+'</tbody></table></div></div>';
+  return form+prev+hist;
+}
+/** Un cambio en el formulario: empleado o fecha recalculan todo; lo demás solo la hoja. */
+function nomFinCambio(t){
+  var f = nomFinEstado(), ds = t.dataset;
+  if(ds.nomfinsel){ f[ds.nomfinsel] = t.value; f.v = {}; f.darBaja = true; renderContent(); return; }
+  if(ds.nomfin==="darBaja"){ f.darBaja = !!t.checked; return; }
+  f.v[ds.nomfin] = t.value;
+  var r = nomFinRegistro(), area = document.getElementById("reportPrintArea"), info = document.getElementById("nomFinInfo");
+  if(r && area) area.innerHTML = nomFinDocHTML(r);
+  if(r && info) info.innerHTML = nomFinResumenHTML(r);
+}
+function nomFinConfirmar(btn){
+  var f = nomFinEstado(), r = nomFinRegistro(), raw = STATE.nominaEmpleados[f.empId];
+  if(!r || !raw){ toast("Selecciona al empleado.","err"); return; }
+  if(!r.ingreso){ toast("El empleado no tiene fecha de ingreso: captúrala en Empleados.","err"); return; }
+  if(r.baja < r.ingreso){ toast("La fecha de baja es anterior a la de ingreso.","err"); return; }
+  if(!(r.salario > 0)){ toast("Falta el salario diario.","err"); return; }
+  var id = r.empId+"__"+r.baja;
+  if(STATE.nominaFiniquitos[id]){ toast("Ya hay un finiquito de este empleado con esa fecha de baja. Cancélalo primero si hay que rehacerlo.","err"); return; }
+  if(!confirm("¿Confirmar el finiquito de "+r.nombre+" por "+fmtMoney(r.calc.total)+"?\n\n• Sus minutos de retardo, días penalizados y vacaciones vuelven a cero.\n• "+(f.darBaja ? "Queda dado de baja." : "Sigue activo y su antigüedad empieza de nuevo el "+nomFechaMx(isoAddDays(r.baja,1))+"."))) return;
+  var antes = {}; ["mac","vacaciones","vacAsignadas","diasPenalizados","ultimoAniversario","activo","ingreso","fechaBaja","ingresoAnterior"].forEach(function(k){ antes[k] = raw[k]===undefined ? null : raw[k]; });
+  var doc = Object.assign({}, r, { antes:antes, darBaja:!!f.darBaja, por:quienSoy(), at:new Date().toISOString() });
+  var emp = { mac:0, vacaciones:0, vacAsignadas:0, diasPenalizados:0, fechaBaja:r.baja };
+  if(f.darBaja){ emp.activo = false; emp.ultimoAniversario = r.base.ultimoAniversario || ""; }
+  else { emp.activo = true; emp.ingreso = isoAddDays(r.baja, 1); emp.ingresoAnterior = r.ingreso; emp.ultimoAniversario = ""; }
+  if(btn) btn.disabled = true;
+  STATE.db.doc("nomina_finiquitos/"+id).set(doc).then(function(){
+    STATE.nominaFiniquitos[id] = doc;
+    return STATE.db.doc("nomina_empleados/"+r.empId).update(emp);
+  }).then(function(){
+    Object.assign(STATE.nominaEmpleados[r.empId], emp);
+    STATE.nomFin = { empId:"", baja:todayISO(), v:{}, darBaja:true, ver:id };
+    toast("Finiquito confirmado ✓ Contadores del empleado en cero."); renderContent();
+  }).catch(function(err){
+    if(btn) btn.disabled = false;
+    toast(err && err.status===403 ? "No tienes permiso del módulo Nómina." : "No se pudo guardar el finiquito. Revisa la pestaña y vuelve a intentar.","err"); renderContent();
+  });
+}
+/** Solo Master: borra el finiquito y regresa los saldos del empleado a como estaban. */
+function nomFinCancelar(id){
+  var g = STATE.nominaFiniquitos[id]; if(!g || !isMasterUser()) return;
+  if(!confirm("¿Cancelar el finiquito de "+(g.nombre||g.empId)+"?\n\nSe borra el finiquito y sus saldos (retardos, días penalizados, vacaciones, alta/baja) regresan a como estaban antes de confirmarlo.")) return;
+  var antes = {}; Object.keys(g.antes||{}).forEach(function(k){ antes[k] = g.antes[k]===null ? (k==="activo" ? true : k==="mac"||k==="vacaciones"||k==="vacAsignadas"||k==="diasPenalizados" ? 0 : "") : g.antes[k]; });
+  var p = STATE.nominaEmpleados[g.empId] ? STATE.db.doc("nomina_empleados/"+g.empId).update(antes).then(function(){ Object.assign(STATE.nominaEmpleados[g.empId], antes); }) : Promise.resolve();
+  p.then(function(){ return STATE.db.doc("nomina_finiquitos/"+id).delete(); }).then(function(){
+    delete STATE.nominaFiniquitos[id]; toast("Finiquito cancelado ✓ Saldos restaurados."); renderContent();
+  }).catch(function(){ toast("No se pudo cancelar el finiquito.","err"); });
 }
 
 /* ---- Carga a proyectos ----
@@ -5927,6 +6127,9 @@ document.addEventListener("click", function(e){
   else if(action==="nom-edit-emp") openNomEmpModal(el.dataset.id);
   else if(action==="nom-bajas"){ STATE.nomBajas = !!el.checked; renderContent(); }
   else if(action==="nom-reabrir") nomReabrir();
+  else if(action==="nom-fin-ver"){ nomFinEstado().ver = el.dataset.id || ""; renderContent(); }
+  else if(action==="nom-fin-confirmar") nomFinConfirmar(el);
+  else if(action==="nom-fin-cancelar") nomFinCancelar(el.dataset.id);
   else if(action==="nom-sync") nomSincronizar(el);
   else if(action==="nom-carga-horas"){ if(!(STATE.nominaCargas[STATE.nomCargaSem]||{}).celdas) delete STATE.nomCargaEdit[STATE.nomCargaSem]; nomHorasCargar(STATE.nomCargaSem, true); renderContent(); }
   else if(action==="nom-carga-guardar") nomCargaGuardar(STATE.nomCargaSem, true).catch(function(){ toast("No se pudo guardar el borrador.","err"); });
@@ -6081,6 +6284,8 @@ document.addEventListener("input", function(e){ if(e.target && e.target.dataset 
 document.addEventListener("change", function(e){
   if(e.target && e.target.dataset && e.target.dataset.archsel){ STATE.archSel = STATE.archSel || {}; STATE.archSel[e.target.dataset.archsel] = !!e.target.checked; }
 });
+document.addEventListener("input", function(e){ var d = e.target && e.target.dataset; if(d && d.nomfin && e.target.type!=="checkbox") nomFinCambio(e.target); });
+document.addEventListener("change", function(e){ var d = e.target && e.target.dataset; if(d && (d.nomfinsel || (d.nomfin && e.target.type==="checkbox"))) nomFinCambio(e.target); });
 document.addEventListener("input", function(e){
   if(!(e.target && e.target.dataset && e.target.dataset.telmask)) return;
   var v = nomTelFormato(e.target.value); if(v!==e.target.value) e.target.value = v;
