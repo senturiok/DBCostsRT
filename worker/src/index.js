@@ -888,6 +888,11 @@ export default {
         (err) => console.error("tipos_cambio sync failed", err)
       )
     );
+    // Respaldo diario: Producción recibe a todos los empleados de Nómina (alta/baja), por si un aviso se perdió.
+    ctx.waitUntil(listDocs(env, "nomina_empleados").then((rows) => syncProduccion(env, rows.map((r) => empleadoParaProduccion(r.id, r.data)))).then(
+      (res) => console.log("empleados sync", JSON.stringify(res)),
+      (err) => console.error("empleados sync failed", err)
+    ));
     ctx.waitUntil(surtirFaltantes(env, SURTIR_DEPS(), null).then(
       (res) => console.log("surtir faltantes", JSON.stringify(res)),
       (err) => console.error("surtir faltantes failed", err)
