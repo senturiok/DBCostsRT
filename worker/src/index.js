@@ -65,7 +65,8 @@ const MAP_COLLECTIONS = [
 // leen el bot y las integraciones); /api/state las agrega solo a quien tiene
 // el módulo "nomina". Empleados (id = ID de empleado) y semanas (id = AAAA-Www).
 // nomina_cargas (id = AAAA-Www): reparto de la semana a proyectos (borrador y carga).
-const NOMINA_COLLECTIONS = ["nomina_empleados", "nomina_semanas", "nomina_cargas"];
+// nomina_finiquitos (id = <empleado>__<baja>): finiquitos confirmados, con la foto de los saldos.
+const NOMINA_COLLECTIONS = ["nomina_empleados", "nomina_semanas", "nomina_cargas", "nomina_finiquitos"];
 const ALL_COLLECTIONS = new Set([...LIST_COLLECTIONS, ...MAP_COLLECTIONS, ...NOMINA_COLLECTIONS]);
 
 const ACCEPTED_FILE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"]);
@@ -180,6 +181,7 @@ const COLLECTION_LABELS = {
   inventario_ajustes: "Ajuste de inventario",
   proyecto_l5: "Entrada a L5 (indirectos)",
   nomina_cargas: "Carga de nómina a proyectos",
+  nomina_finiquitos: "Finiquito",
 };
 
 function summarizeForLog(collection, data) {
@@ -193,6 +195,7 @@ function summarizeForLog(collection, data) {
     }
     return parts.join(" · ");
   }
+  if (collection === "nomina_finiquitos") return (data.nombre || "") + " · baja " + (data.baja || "") + (data.calc ? " · $" + Number(data.calc.total).toFixed(2) : "");
   if (collection === "categorias_usd") return data.eliminado ? "Eliminada: " + (data.nombre || "") : (data.clave ? data.clave + " · " : "") + (data.nombre || "");
   if (collection === "proveedores_usd") return data.eliminado ? "Eliminado: " + (data.nombre || "") : data.nombre || "";
   if (collection === "inventario_articulos") return data.eliminado ? "Eliminado: " + (data.nombre || "") : (data.nombre || "") + (data.punto_reorden != null ? " · reorden " + data.punto_reorden : "");
@@ -395,6 +398,7 @@ const COLLECTION_MODULE = {
   nomina_empleados: "nomina",
   nomina_semanas: "nomina",
   nomina_cargas: "nomina",
+  nomina_finiquitos: "nomina",
 };
 
 function authorizeWrite(profile, collection, method, payload) {
