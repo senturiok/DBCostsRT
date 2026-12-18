@@ -1674,7 +1674,7 @@ function renderNomFiniquitos(){
         '<div class="field"><label>Otro concepto (opcional)</label><input type="text" data-nomfin="otrosConcepto" value="'+esc(v.otrosConcepto||"")+'" placeholder="Ej. prima de antigüedad, préstamo"></div>'+
         campo("otros", "Importe del otro concepto (negativo = descuento)", 0)+
         '<div class="field span2"><label>Notas internas (no salen en la hoja)</label><input type="text" data-nomfin="notas" value="'+esc(v.notas||"")+'"></div>'+
-        '<div class="span2"><label class="hint" style="display:flex; gap:8px; align-items:flex-start; text-transform:none; letter-spacing:0"><input type="checkbox" style="width:auto; margin-top:2px" data-nomfin="darBaja"'+(f.darBaja?' checked':'')+'><span>Dar de baja al empleado (ya no sale en la nómina). Si sigue trabajando, desmárcalo: su antigüedad y sus vacaciones empiezan a contar de nuevo desde el día siguiente a la baja.</span></label></div>'
+        '<div class="field span2"><label>Después del finiquito</label><select data-nomfin="despues"><option value="">Selecciona…</option><option value="renueva"'+(f.despues==="renueva"?' selected':'')+'>Renueva contrato: sigue en la nómina y su antigüedad y vacaciones empiezan de nuevo al día siguiente de la baja</option><option value="baja"'+(f.despues==="baja"?' selected':'')+'>Se va: queda dado de baja</option></select></div>'
         : '')+
     '</div>'+(r ? '<div id="nomFinInfo">'+nomFinResumenHTML(r)+'</div><div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap"><button class="btn btn-primary" data-action="nom-fin-confirmar">Confirmar finiquito</button><button class="btn" data-action="print-report">Imprimir borrador</button></div>'+
       '<p class="hint" style="margin-top:8px">Al confirmar se guarda el finiquito y los contadores del empleado (minutos de retardo, días penalizados y vacaciones) vuelven a cero.</p>' : '')+'</div></div>';
@@ -1690,8 +1690,8 @@ function renderNomFiniquitos(){
 /** Un cambio en el formulario: empleado o fecha recalculan todo; lo demás solo la hoja. */
 function nomFinCambio(t){
   var f = nomFinEstado(), ds = t.dataset;
-  if(ds.nomfinsel){ f[ds.nomfinsel] = t.value; if(ds.nomfinsel==="empId") f.ingreso = ""; f.v = {}; f.darBaja = true; renderContent(); return; }
-  if(ds.nomfin==="darBaja"){ f.darBaja = !!t.checked; return; }
+  if(ds.nomfinsel){ f[ds.nomfinsel] = t.value; if(ds.nomfinsel==="empId"){ f.ingreso = ""; f.despues = ""; } f.v = {}; renderContent(); return; }
+  if(ds.nomfin==="despues"){ f.despues = t.value; f.darBaja = t.value!=="renueva"; return; }
   f.v[ds.nomfin] = t.value;
   var r = nomFinRegistro(), area = document.getElementById("reportPrintArea"), info = document.getElementById("nomFinInfo");
   if(r && area) area.innerHTML = nomFinDocHTML(r);
@@ -1703,9 +1703,10 @@ function nomFinConfirmar(btn){
   if(!r.ingreso){ toast("Falta la fecha de ingreso.","err"); return; }
   if(r.baja < r.ingreso){ toast("La fecha de baja es anterior a la de ingreso.","err"); return; }
   if(!(r.salario > 0)){ toast("Falta el salario diario.","err"); return; }
+  if(!f.despues){ toast("Elige qué pasa después del finiquito: renueva contrato o se va.","err"); return; }
   var id = r.empId+"__"+r.baja;
   if(STATE.nominaFiniquitos[id]){ toast("Ya hay un finiquito de este empleado con esa fecha de baja. Cancélalo primero si hay que rehacerlo.","err"); return; }
-  if(!confirm("¿Confirmar el finiquito de "+r.nombre+" por "+fmtMoney(r.calc.total)+"?\n\n• Sus minutos de retardo, días penalizados y vacaciones vuelven a cero.\n• "+(f.darBaja ? "Queda dado de baja." : "Sigue activo y su antigüedad empieza de nuevo el "+nomFechaMx(isoAddDays(r.baja,1))+"."))) return;
+  if(!confirm("¿Confirmar el finiquito de "+r.nombre+" por "+fmtMoney(r.calc.total)+"?\n\n• Sus minutos de retardo, días penalizados y vacaciones vuelven a cero.\n• "+(f.darBaja ? "Queda dado de baja." : "Renueva contrato: sigue activo y su antigüedad empieza de nuevo el "+nomFechaMx(isoAddDays(r.baja,1))+"."))) return;
   var antes = {}; ["mac","vacaciones","vacAsignadas","diasPenalizados","ultimoAniversario","activo","ingreso","fechaBaja","ingresoAnterior"].forEach(function(k){ antes[k] = raw[k]===undefined ? null : raw[k]; });
   var doc = Object.assign({}, r, { antes:antes, darBaja:!!f.darBaja, por:quienSoy(), at:new Date().toISOString() });
   var emp = { mac:0, vacaciones:0, vacAsignadas:0, diasPenalizados:0, fechaBaja:r.baja };
@@ -6286,8 +6287,8 @@ document.addEventListener("input", function(e){ if(e.target && e.target.dataset 
 document.addEventListener("change", function(e){
   if(e.target && e.target.dataset && e.target.dataset.archsel){ STATE.archSel = STATE.archSel || {}; STATE.archSel[e.target.dataset.archsel] = !!e.target.checked; }
 });
-document.addEventListener("input", function(e){ var d = e.target && e.target.dataset; if(d && d.nomfin && e.target.type!=="checkbox") nomFinCambio(e.target); });
-document.addEventListener("change", function(e){ var d = e.target && e.target.dataset; if(d && (d.nomfinsel || (d.nomfin && e.target.type==="checkbox"))) nomFinCambio(e.target); });
+document.addEventListener("input", function(e){ var d = e.target && e.target.dataset; if(d && d.nomfin && d.nomfin!=="despues") nomFinCambio(e.target); });
+document.addEventListener("change", function(e){ var d = e.target && e.target.dataset; if(d && (d.nomfinsel || d.nomfin==="despues")) nomFinCambio(e.target); });
 document.addEventListener("input", function(e){
   if(!(e.target && e.target.dataset && e.target.dataset.telmask)) return;
   var v = nomTelFormato(e.target.value); if(v!==e.target.value) e.target.value = v;
